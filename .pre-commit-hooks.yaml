@@ -1,0 +1,7 @@
+- id: mdlinks
+  name: mdlinks
+  description: Find broken relative links and heading anchors in Markdown files.
+  entry: mdlinks
+  language: python
+  pass_filenames: false
+  types: [markdown]

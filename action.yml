@@ -1,0 +1,30 @@
+name: mdlinks
+description: Find broken relative links and heading anchors in Markdown files, offline.
+author: AlperXDD
+branding:
+  icon: link
+  color: blue
+inputs:
+  paths:
+    description: Space-separated files or directories to scan
+    default: "."
+  exclude:
+    description: Space-separated directory names to skip
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install --quiet "${{ github.action_path }}"
+    - shell: bash
+      env:
+        SCAN_PATHS: ${{ inputs.paths }}
+        EXCLUDE: ${{ inputs.exclude }}
+      run: |
+        args=(-f github)
+        for e in $EXCLUDE; do args+=(--exclude "$e"); done
+        # shellcheck disable=SC2086
+        mdlinks "${args[@]}" $SCAN_PATHS
