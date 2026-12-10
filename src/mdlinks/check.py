@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -26,7 +26,7 @@ class Broken:
         return f"{rel.as_posix()}:{self.link.line}:{self.link.col}: {self.link.target} ({self.reason})"
 
 
-@lru_cache(maxsize=None)
+@cache
 def _anchors_of(path: Path) -> frozenset[str]:
     return frozenset(extract_anchors(path.read_text(encoding="utf-8", errors="replace")))
 

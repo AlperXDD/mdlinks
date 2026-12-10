@@ -23,7 +23,9 @@ def project(tmp_path):
         "- [encoded](docs/my%20notes.md)\n",
         encoding="utf-8",
     )
-    (tmp_path / "docs" / "guide.md").write_text("# Guide\n## Install\n[back](../README.md#project)\n", encoding="utf-8")
+    (tmp_path / "docs" / "guide.md").write_text(
+        "# Guide\n## Install\n[back](../README.md#project)\n", encoding="utf-8"
+    )
     (tmp_path / "docs" / "my notes.md").write_text("notes\n", encoding="utf-8")
     return tmp_path
 
