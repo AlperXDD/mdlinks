@@ -1,5 +1,11 @@
 # mdlinks
 
+[![CI](https://github.com/AlperXDD/mdlinks/actions/workflows/ci.yml/badge.svg)](https://github.com/AlperXDD/mdlinks/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
+![Dependencies](https://img.shields.io/badge/dependencies-0-success)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+![License](https://img.shields.io/badge/license-MIT-blue)
+
 Find broken links in your docs before your readers do. `mdlinks` scans Markdown files for relative
 links and `#anchors` and checks them against the files and headings that actually exist — fully
 offline, so it's fast enough for a pre-commit hook.
@@ -35,16 +41,36 @@ mdlinks --exclude vendor     # skip extra directories
 `.git`, `node_modules`, virtualenvs, `dist` and `build` are skipped by default.
 Exit codes: `0` clean, `1` broken links found, `2` no Markdown files.
 
-### pre-commit
+### Output formats
+
+`--format text` (default), `--format json` for scripts, and `--format github`, which prints
+[workflow annotations](https://docs.github.com/actions/reference/workflow-commands-for-github-actions)
+so every broken link shows up on the exact line of the pull request diff.
+
+## GitHub Action
 
 ```yaml
-- repo: local
+# .github/workflows/docs.yml
+name: Docs
+on: [push, pull_request]
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: AlperXDD/mdlinks@v0.2.0
+        with:
+          paths: README.md docs
+          exclude: vendor
+```
+
+## pre-commit
+
+```yaml
+- repo: https://github.com/AlperXDD/mdlinks
+  rev: v0.2.0
   hooks:
     - id: mdlinks
-      name: mdlinks
-      entry: mdlinks
-      language: python
-      pass_filenames: false
 ```
 
 ## Development
