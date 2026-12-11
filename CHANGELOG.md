@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-12
+
+### Added
+- Reference-style links (`[text][label]`, `[label][]`) whose label has no definition are
+  reported as broken.
+- `.markdown` files are scanned alongside `.md`.
+
+### Fixed
+- Underlined (setext) headings weren't anchors, so `#install` pointing at `Install` + `=====`
+  was reported broken.
+- Destinations with parentheses were cut at the first `)`: `file_(v2).md` became
+  `file_(v2` and was reported missing.
+- Links with a single-quoted or parenthesised title (`[a](x.md 'title')`) were skipped
+  entirely, so a broken one passed.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

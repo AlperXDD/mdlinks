@@ -31,15 +31,26 @@ docs/setup-2023.md: orphan (not linked from any other Markdown file)
 
 ## What it checks
 
-- Inline links and images: `[text](path.md)`, `![alt](img.png)`
-- Reference definitions: `[id]: path.md`
-- Heading anchors using GitHub's slug rules, including duplicate headings (`#usage-1`) and
-  non-ASCII text
+- Inline links and images: `[text](path.md)`, `![alt](img.png)`, with titles in any quote
+  style and balanced parentheses (`file_(v2).md`, Wikipedia URLs)
+- Reference definitions: `[id]: path.md`, and uses like `[text][id]` / `[id][]` whose label
+  is never defined
+- Heading anchors using GitHub's slug rules, for `# ATX` and underlined (setext) headings,
+  including duplicates (`#usage-1`) and non-ASCII text
 - `<a name="...">` / `id="..."` HTML anchors
 - Root-relative links (`/docs/x.md`) against `--root`
 - Links that escape the project directory
 
 It skips fenced code blocks, inline code and external URLs (`http`, `https`, `mailto`, …).
+Both `.md` and `.markdown` files are scanned.
+
+```text
+$ mdlinks --orphans
+README.md:2:61: missing.md (file not found)
+README.md:2:82: [nope] (reference has no definition)
+old.markdown: orphan (not linked from any other Markdown file)
+2 broken link(s) in 4 files, 1 orphan(s)
+```
 
 With `--orphans` it also lists Markdown files that no other scanned file links to. Files people
 open directly — `README`, `index`, `CHANGELOG`, `CONTRIBUTING`, `LICENSE`, `CODE_OF_CONDUCT`,
@@ -74,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: AlperXDD/mdlinks@v0.3.0
+      - uses: AlperXDD/mdlinks@v0.4.0
         with:
           paths: README.md docs
           exclude: vendor
@@ -84,7 +95,7 @@ jobs:
 
 ```yaml
 - repo: https://github.com/AlperXDD/mdlinks
-  rev: v0.3.0
+  rev: v0.4.0
   hooks:
     - id: mdlinks
 ```
