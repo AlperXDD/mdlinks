@@ -14,6 +14,9 @@ _SETEXT_RE = re.compile(r"^\s{0,3}(=+|-+)\s*$")
 _REF_DEF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$")
 _HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 _HTML_ANCHOR_RE = re.compile(r"<a\s+[^>]*(?:name|id)=[\"']([^\"']+)[\"']", re.IGNORECASE)
+_HTML_TAG_RE = re.compile(r"<[A-Za-z][A-Za-z0-9-]*\s[^<>]*>")
+_HTML_URL_RE = re.compile(r"""\s(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)")
 
 
 @dataclass(frozen=True)
@@ -33,11 +36,42 @@ def slugify(heading: str) -> str:
     return text.replace(" ", "-")
 
 
+def _indent(line: str) -> int:
+    return len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
+
+
+def _blank_comments(line: str, in_comment: bool) -> tuple[str, bool]:
+    """Blank out `<!-- ... -->` (which may span lines); returns the line and whether a comment
+    is still open at its end."""
+    out, i = [], 0
+    while i < len(line):
+        if in_comment:
+            end = line.find("-->", i)
+            stop = len(line) if end < 0 else end + 3
+            out.append(" " * (stop - i))
+            i, in_comment = stop, end < 0
+        else:
+            start = line.find("<!--", i)
+            stop = len(line) if start < 0 else start
+            out.append(line[i:stop])
+            i, in_comment = stop, start >= 0
+    return "".join(out), in_comment
+
+
 def _code_free_lines(text: str):
-    """Yield (lineno, line) with fenced blocks skipped and inline code blanked."""
+    r"""Yield (lineno, line) with fenced and indented code blocks skipped, and inline code and
+    HTML comments blanked.
+
+    >>> text = "a\n\n    code\n- item\n\n    more of the item\n<!--\nx\n-->b"
+    >>> [n for n, _ in _code_free_lines(text)]
+    [1, 2, 4, 5, 6, 7, 8, 9]
+    """
     fence: str | None = None
+    in_comment = False
+    in_list = False
+    previous_blank = True
     for lineno, line in enumerate(text.splitlines(), start=1):
-        match = _FENCE_RE.match(line)
+        match = _FENCE_RE.match(line) if not in_comment else None
         if match:
             marker = match.group(2)
             if fence is None:
@@ -48,7 +82,20 @@ def _code_free_lines(text: str):
                 continue
         if fence is not None:
             continue
-        yield lineno, _INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), line)
+        blank = not line.strip()
+        if not in_comment and not blank:
+            # an indented code block starts after a blank line, unless it continues a list item
+            indented = _indent(line) >= 4
+            if indented and previous_blank and not in_list:
+                continue
+            if _LIST_ITEM_RE.match(line):
+                in_list = True
+            elif not indented and _indent(line) == 0 and previous_blank:
+                in_list = False
+        previous_blank = blank
+        line = _INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), line)
+        line, in_comment = _blank_comments(line, in_comment)
+        yield lineno, line
 
 
 def _destination(line: str, start: int) -> tuple[str, int] | None:
@@ -84,6 +131,9 @@ def extract_links(text: str) -> list[Link]:
 
     >>> [l.target for l in extract_links("[a](x_(1).md) [b](y.md 'title') [c](<my file.md>)")]
     ['x_(1).md', 'y.md', 'my file.md']
+    >>> html = '<img src="logo.png" alt="x"> <a href="docs/">d</a> <!-- [x](old.md) -->'
+    >>> [l.target for l in extract_links(html)]
+    ['logo.png', 'docs/']
     """
     links: list[Link] = []
     for lineno, line in _code_free_lines(text):
@@ -96,6 +146,12 @@ def extract_links(text: str) -> list[Link]:
             if parsed:
                 target, col = parsed
                 links.append(Link(target, lineno, col + 1))
+        for tag in _HTML_TAG_RE.finditer(line):
+            for attr in _HTML_URL_RE.finditer(tag.group(0)):
+                group = 1 if attr.group(1) is not None else 2
+                if attr.group(group).strip():
+                    links.append(Link(attr.group(group).strip(), lineno, tag.start() + attr.start(group) + 1))
+    links.sort(key=lambda link: (link.line, link.col))
     return links
 
 
