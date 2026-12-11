@@ -8,7 +8,7 @@ from functools import cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from .extract import Link, extract_anchors, extract_links
+from .extract import Link, extract_anchors, extract_links, undefined_references
 
 _EXTERNAL_SCHEMES = {"http", "https", "mailto", "ftp", "tel", "data"}
 
@@ -106,6 +106,9 @@ def check_file(path: Path, root: Path, linked: set[Path] | None = None) -> list[
                 close = _closest(fragment, sorted(anchors))
                 suggestion = f"{rel_path}#{close}" if close else None
                 problems.append(Broken(path, link, f"no heading '#{fragment}'", suggestion))
+    for ref in undefined_references(text):
+        problems.append(Broken(path, ref, "reference has no definition"))
+    problems.sort(key=lambda b: (b.link.line, b.link.col))
     return problems
 
 
@@ -124,7 +127,8 @@ def find_markdown(paths: list[Path], exclude: set[str]) -> list[Path]:
         if p.is_file():
             files.append(p)
             continue
-        for f in sorted(p.rglob("*.md")):
+        found = [*p.rglob("*.md"), *p.rglob("*.markdown")]
+        for f in sorted(found):
             if not any(part in exclude for part in f.parts):
                 files.append(f)
     return files
