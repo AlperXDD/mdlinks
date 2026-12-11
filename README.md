@@ -18,6 +18,17 @@ docs/api.md:14:3: #paramters (no heading '#paramters')
 3 broken link(s) in 12 files
 ```
 
+When a link is close to something that exists, it tells you what you probably meant, and
+`--orphans` finds pages nothing links to:
+
+```text
+$ mdlinks --orphans
+README.md:3:18: docs/gide.md (file not found; did you mean docs/guide.md?)
+README.md:4:15: docs/guide.md#paramters (no heading '#paramters'; did you mean docs/guide.md#parameters?)
+docs/setup-2023.md: orphan (not linked from any other Markdown file)
+2 broken link(s) in 3 files, 1 orphan(s)
+```
+
 ## What it checks
 
 - Inline links and images: `[text](path.md)`, `![alt](img.png)`
@@ -29,6 +40,11 @@ docs/api.md:14:3: #paramters (no heading '#paramters')
 - Links that escape the project directory
 
 It skips fenced code blocks, inline code and external URLs (`http`, `https`, `mailto`, …).
+
+With `--orphans` it also lists Markdown files that no other scanned file links to. Files people
+open directly — `README`, `index`, `CHANGELOG`, `CONTRIBUTING`, `LICENSE`, `CODE_OF_CONDUCT`,
+`SECURITY` — are never orphans. Orphans fail the run (exit `1`) and show up as warnings with
+`--format github`.
 
 ## Usage
 
@@ -58,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: AlperXDD/mdlinks@v0.2.0
+      - uses: AlperXDD/mdlinks@v0.3.0
         with:
           paths: README.md docs
           exclude: vendor
@@ -68,7 +84,7 @@ jobs:
 
 ```yaml
 - repo: https://github.com/AlperXDD/mdlinks
-  rev: v0.2.0
+  rev: v0.3.0
   hooks:
     - id: mdlinks
 ```

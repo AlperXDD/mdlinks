@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mdlinks"
-version = "0.2.0"
+version = "0.3.0"
 description = "Find broken relative links and heading anchors in Markdown files, offline."
 readme = "README.md"
 license = { text = "MIT" }
