@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import os
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -63,6 +64,37 @@ def _suggest_file(rel_path: str, target: Path) -> str | None:
 
 
 @cache
+def _names(directory: Path) -> frozenset[str]:
+    try:
+        return frozenset(os.listdir(directory))
+    except OSError:
+        return frozenset()
+
+
+def _case_fixed(base: Path, rel_path: str) -> str | None:
+    """`rel_path` with its real letter case, when it only differs from an existing path by case.
+
+    Windows and macOS find `docs/guide.md` when the file is `docs/Guide.md`; Linux and GitHub
+    don't, so such a link works locally and is broken once pushed.
+    """
+    current, fixed, changed = base, [], False
+    for part in rel_path.split("/"):
+        if part in ("", ".", ".."):
+            current = current / part if part else current
+            fixed.append(part)
+            continue
+        names = _names(current.resolve())
+        if part not in names:
+            match = next((n for n in sorted(names) if n.casefold() == part.casefold()), None)
+            if match is None:
+                return None
+            part, changed = match, True
+        fixed.append(part)
+        current = current / part
+    return "/".join(fixed) if changed else None
+
+
+@cache
 def _anchors_of(path: Path) -> frozenset[str]:
     return frozenset(extract_anchors(path.read_text(encoding="utf-8", errors="replace")))
 
@@ -86,6 +118,13 @@ def check_file(path: Path, root: Path, linked: set[Path] | None = None) -> list[
         if rel_path:
             base = root if rel_path.startswith("/") else path.parent
             target = (base / rel_path.lstrip("/")).resolve()
+            real = _case_fixed(base, rel_path.lstrip("/"))
+            if real is not None:
+                suggestion = ("/" if rel_path.startswith("/") else "") + real
+                if fragment:
+                    suggestion += f"#{fragment}"
+                problems.append(Broken(path, link, "wrong letter case", suggestion))
+                continue
             if not target.exists():
                 suggestion = _suggest_file(rel_path, target)
                 if suggestion and fragment:
