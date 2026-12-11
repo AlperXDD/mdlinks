@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TextIO
 
 from . import __version__
-from .check import check_file, find_markdown
+from .check import check_file, find_markdown, find_orphans
 
 DEFAULT_EXCLUDE = {".git", "node_modules", ".venv", "venv", "site-packages", "dist", "build"}
 
@@ -29,6 +29,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("text", "json", "github"),
         default="text",
         help="output format; 'github' emits workflow annotations (default: text)",
+    )
+    p.add_argument(
+        "--orphans",
+        action="store_true",
+        help="also report Markdown files no other file links to (README, CHANGELOG, ... excluded)",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
@@ -51,8 +56,11 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
         return 2
 
     broken = []
+    linked: set[Path] = set()
     for f in files:
-        broken.extend(check_file(f, root))
+        broken.extend(check_file(f, root, linked))
+    orphans = find_orphans(files, linked) if args.orphans else []
+    failed = bool(broken or orphans)
     if args.format == "json":
         items = [
             {
@@ -61,23 +69,38 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
                 "column": b.link.col,
                 "target": b.link.target,
                 "reason": b.reason,
+                "suggestion": b.suggestion,
             }
             for b in broken
         ]
-        print(json.dumps({"files": len(files), "broken": items}, indent=2), file=out)
-        return 1 if broken else 0
+        payload: dict = {"files": len(files), "broken": items}
+        if args.orphans:
+            payload["orphans"] = [_rel(f.resolve(), root) for f in orphans]
+        print(json.dumps(payload, indent=2), file=out)
+        return 1 if failed else 0
     for b in broken:
         if args.format == "github":
             print(
                 f"::error file={_rel(b.file, root)},line={b.link.line},col={b.link.col},"
-                f"title=Broken link::{b.link.target} ({b.reason})",
+                f"title=Broken link::{b.message}",
                 file=out,
             )
         else:
             print(b.format(root), file=out)
+    for f in orphans:
+        rel = _rel(f.resolve(), root)
+        if args.format == "github":
+            print(
+                f"::warning file={rel},title=Orphan page::not linked from any other Markdown file", file=out
+            )
+        else:
+            print(f"{rel}: orphan (not linked from any other Markdown file)", file=out)
     noun = "file" if len(files) == 1 else "files"
-    print(f"{len(broken)} broken link(s) in {len(files)} {noun}", file=out)
-    return 1 if broken else 0
+    summary = f"{len(broken)} broken link(s) in {len(files)} {noun}"
+    if args.orphans:
+        summary += f", {len(orphans)} orphan(s)"
+    print(summary, file=out)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":  # pragma: no cover
