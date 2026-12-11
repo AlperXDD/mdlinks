@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -17,13 +18,48 @@ class Broken:
     file: Path
     link: Link
     reason: str
+    suggestion: str | None = None  # a close existing target, e.g. "docs/guide.md#deploy"
+
+    @property
+    def message(self) -> str:
+        hint = f"; did you mean {self.suggestion}?" if self.suggestion else ""
+        return f"{self.link.target} ({self.reason}{hint})"
 
     def format(self, root: Path) -> str:
         try:
             rel = self.file.relative_to(root)
         except ValueError:
             rel = self.file
-        return f"{rel.as_posix()}:{self.link.line}:{self.link.col}: {self.link.target} ({self.reason})"
+        return f"{rel.as_posix()}:{self.link.line}:{self.link.col}: {self.message}"
+
+
+_CUTOFF = 0.75  # strict enough that "nope.md" doesn't turn into "my notes.md"
+
+
+def _closest(word: str, options: list[str]) -> str | None:
+    """The most similar option, compared case-insensitively."""
+    lowered = {o.lower(): o for o in options}
+    found = difflib.get_close_matches(word.lower(), list(lowered), n=1, cutoff=_CUTOFF)
+    return lowered[found[0]] if found else None
+
+
+def _suggest_file(rel_path: str, target: Path) -> str | None:
+    """Same link with the last path segment replaced by a close existing name."""
+    folder = target.parent
+    if not folder.is_dir():
+        return None
+    # compare stems of same-type files, so the shared ".md" doesn't make everything look alike
+    stems = {
+        child.stem: child.name
+        for child in folder.iterdir()
+        if child.suffix.lower() == target.suffix.lower() and not child.name.startswith(".")
+    }
+    stem = _closest(target.stem, list(stems))
+    if stem is None:
+        return None
+    match = stems[stem]
+    head, _, _ = rel_path.rstrip("/").rpartition("/")
+    return f"{head}/{match}" if head else match
 
 
 @cache
@@ -36,7 +72,8 @@ def is_external(target: str) -> bool:
     return scheme in _EXTERNAL_SCHEMES or target.startswith("//")
 
 
-def check_file(path: Path, root: Path) -> list[Broken]:
+def check_file(path: Path, root: Path, linked: set[Path] | None = None) -> list[Broken]:
+    """Broken links in one file. Resolved local targets are added to `linked` when given."""
     path = path.resolve()
     text = path.read_text(encoding="utf-8", errors="replace")
     problems: list[Broken] = []
@@ -50,18 +87,35 @@ def check_file(path: Path, root: Path) -> list[Broken]:
             base = root if rel_path.startswith("/") else path.parent
             target = (base / rel_path.lstrip("/")).resolve()
             if not target.exists():
-                problems.append(Broken(path, link, "file not found"))
+                suggestion = _suggest_file(rel_path, target)
+                if suggestion and fragment:
+                    suggestion += f"#{fragment}"
+                problems.append(Broken(path, link, "file not found", suggestion))
                 continue
             if root not in target.parents and target != root:
                 problems.append(Broken(path, link, "points outside the project"))
                 continue
+            if linked is not None:
+                linked.add(target)
         else:
             target = path
 
         if fragment and target.is_file() and target.suffix.lower() in (".md", ".markdown"):
-            if fragment not in _anchors_of(target) and fragment.lower() not in _anchors_of(target):
-                problems.append(Broken(path, link, f"no heading '#{fragment}'"))
+            anchors = _anchors_of(target)
+            if fragment not in anchors and fragment.lower() not in anchors:
+                close = _closest(fragment, sorted(anchors))
+                suggestion = f"{rel_path}#{close}" if close else None
+                problems.append(Broken(path, link, f"no heading '#{fragment}'", suggestion))
     return problems
+
+
+# files people open directly, so nobody needs to link to them
+ENTRY_POINTS = {"readme", "index", "changelog", "contributing", "license", "code_of_conduct", "security"}
+
+
+def find_orphans(files: list[Path], linked: set[Path]) -> list[Path]:
+    """Markdown files that no other scanned file links to (entry points like README excluded)."""
+    return [f for f in files if f.resolve() not in linked and f.stem.lower() not in ENTRY_POINTS]
 
 
 def find_markdown(paths: list[Path], exclude: set[str]) -> list[Path]:
