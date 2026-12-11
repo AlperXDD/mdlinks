@@ -18,7 +18,14 @@ def test_json_output(tmp_path):
     data = json.loads(out.getvalue())
     assert data["files"] == 1
     assert data["broken"] == [
-        {"file": "README.md", "line": 3, "column": 13, "target": "guide.md", "reason": "file not found"}
+        {
+            "file": "README.md",
+            "line": 3,
+            "column": 13,
+            "target": "guide.md",
+            "reason": "file not found",
+            "suggestion": None,
+        }
     ]
 
 
