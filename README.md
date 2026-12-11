@@ -38,10 +38,14 @@ docs/setup-2023.md: orphan (not linked from any other Markdown file)
 - Heading anchors using GitHub's slug rules, for `# ATX` and underlined (setext) headings,
   including duplicates (`#usage-1`) and non-ASCII text
 - `<a name="...">` / `id="..."` HTML anchors
+- HTML `href` and `src` attributes: `<img src="docs/logo.png">`, `<a href="guide.md">`
+- Wrong letter case: `docs/guide.md` when the file is `docs/Guide.md` opens fine on Windows
+  and macOS but is a 404 on GitHub and Linux, so it's reported everywhere
 - Root-relative links (`/docs/x.md`) against `--root`
 - Links that escape the project directory
 
-It skips fenced code blocks, inline code and external URLs (`http`, `https`, `mailto`, …).
+It skips fenced and indented code blocks, inline code, HTML comments and external URLs
+(`http`, `https`, `mailto`, …).
 Both `.md` and `.markdown` files are scanned.
 
 ```text
@@ -50,6 +54,16 @@ README.md:2:61: missing.md (file not found)
 README.md:2:82: [nope] (reference has no definition)
 old.markdown: orphan (not linked from any other Markdown file)
 2 broken link(s) in 4 files, 1 orphan(s)
+```
+
+A README with a centered logo, a commented-out link and a link written on Windows:
+
+```text
+$ mdlinks
+README.md:9:13: docs/guide.md (wrong letter case; did you mean docs/Guide.md?)
+README.md:11:29: docs/logo.png (file not found)
+README.md:12:10: docs/missing.md (file not found)
+3 broken link(s) in 2 files
 ```
 
 With `--orphans` it also lists Markdown files that no other scanned file links to. Files people
@@ -85,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: AlperXDD/mdlinks@v0.4.0
+      - uses: AlperXDD/mdlinks@v0.5.0
         with:
           paths: README.md docs
           exclude: vendor
@@ -95,7 +109,7 @@ jobs:
 
 ```yaml
 - repo: https://github.com/AlperXDD/mdlinks
-  rev: v0.4.0
+  rev: v0.5.0
   hooks:
     - id: mdlinks
 ```
